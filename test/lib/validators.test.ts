@@ -204,6 +204,14 @@ describe('formatZodError', () => {
       expect(formatted).toContain('email')
     }
   })
+
+  it('reports a missing field as Required', () => {
+    const result = contactCreateSchema.safeParse({email: 'bad'})
+    expect(result.success).toBe(false)
+    if (!result.success) {
+      expect(formatZodError(result.error)).toBe('  name: Required\n  email: Invalid email format')
+    }
+  })
 })
 
 // File-mode passthrough schema tests
