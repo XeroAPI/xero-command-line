@@ -59,7 +59,7 @@ Before executing **any** commands (including read-only operations), you **must**
 
 ## IMPORTANT: Safety rules for write operations
 
-Any command that **creates, updates, or deletes** data (invoices, contacts, payments, bank transactions, manual journals, credit notes, quotes, items, tracking categories, fixed assets, asset types) is a write operation. Before executing a write operation you **must** follow these steps:
+Any command that **creates, updates, or deletes** data (invoices, contacts, payments, bank transactions, manual journals, credit notes, quotes, items, accounts, tracking categories, fixed assets, asset types) is a write operation. Before executing a write operation you **must** follow these steps:
 
 1. **Confirm the active profile and organisation.** Run `xero org details` and show the user which organisation will be affected. Never assume the correct org is active.
 2. **Use read-only commands first** to verify IDs and details (e.g. list contacts, invoices, accounts) before referencing them in a write.
@@ -175,7 +175,22 @@ xero contact-groups list --group-id <ID>
 ```bash
 xero accounts list
 xero accounts list --json
+
+xero accounts create --name "Travel Expenses" --code 420 --type EXPENSE
+xero accounts create --name "Cheque Account" --type BANK --bank-account-number 12-1234-1234567-00
+xero accounts create --file account.json
+
+xero accounts update --account-id <ID> --name "Sales account" --tax-type OUTPUT2
+xero accounts update --account-id <ID> --status ARCHIVED     # archive: must be on its own
+xero accounts update --file account-update.json              # file must contain accountID
 ```
+
+- Create needs `--name`, `--type` and `--code` (max 10 characters). `BANK` accounts need `--bank-account-number` instead; the code is optional for them.
+- Types: `BANK`, `CURRENT`, `CURRLIAB`, `DEPRECIATN`, `DIRECTCOSTS`, `EQUITY`, `EXPENSE`, `FIXED`, `INVENTORY`, `LIABILITY`, `NONCURRENT`, `OTHERINCOME`, `OVERHEADS`, `PREPAYMENT`, `REVENUE`, `SALES`, `TERMLIAB`, `PAYG`.
+- Optional flags: `--description`, `--tax-type` (see `xero tax-rates list`), `--enable-payments-to-account`, `--show-in-expense-claims`, `--add-to-watchlist`; for `BANK` accounts only, `--bank-account-type` (`BANK` or `CREDITCARD`, create only; a credit card's number is its last 4 digits) and `--currency-code`.
+- Update changes only the fields passed. `--type` can change an account's type if its tax type is valid for the new type (add `--tax-type` if not; changing to `BANK` is not allowed). `--currency-code` must be a currency the org has enabled (`xero currencies list`), and Xero does not apply a currency change to an existing account — the CLI prints a warning when that happens. `--status ARCHIVED` cannot be combined with any other change — archive in a separate command.
+- JSON file fields are camelCase: `name`, `code`, `type`, `description`, `taxType`, `bankAccountNumber`, `bankAccountType`, `currencyCode`, `enablePaymentsToAccount`, `showInExpenseClaims`, `addToWatchlist` (plus `accountID` and `status` for updates).
+- One account per command; PayPal accounts cannot be created through the API. There is no delete command — archive instead.
 
 ### Invoices
 

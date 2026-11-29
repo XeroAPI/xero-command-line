@@ -173,28 +173,76 @@ export const itemUpdateSchema = itemCreateSchema.extend({
 
 const accountTypes = ['BANK', 'CURRENT', 'CURRLIAB', 'DEPRECIATN', 'DIRECTCOSTS', 'EQUITY', 'EXPENSE', 'FIXED', 'INVENTORY', 'LIABILITY', 'NONCURRENT', 'OTHERINCOME', 'OVERHEADS', 'PREPAYMENT', 'REVENUE', 'SALES', 'TERMLIAB', 'PAYG'] as const
 
-export const accountCreateSchema = z.object({
-  name: z.string().min(1, 'Name is required'),
-  code: z.string().min(1, 'Code is required'),
-  type: z.enum([...accountTypes], {message: `Type must be one of: ${accountTypes.join(', ')}`}),
-  description: z.string().optional(),
-  taxType: z.string().optional(),
-  enablePaymentsToAccount: z.boolean().optional(),
-  showInExpenseClaims: z.boolean().optional(),
-  addToWatchlist: z.boolean().optional(),
-})
+export const ACCOUNT_TYPES = accountTypes
+// PAYPAL exists as a bank account type but Xero does not allow creating PayPal accounts via the API.
+export const BANK_ACCOUNT_TYPES = ['BANK', 'CREDITCARD'] as const
+export const ACCOUNT_STATUSES = ['ACTIVE', 'ARCHIVED'] as const
 
-export const accountUpdateSchema = z.object({
-  accountId: z.string().min(1, 'Account ID is required'),
-  name: z.string().min(1).optional(),
-  code: z.string().min(1).optional(),
-  description: z.string().optional(),
-  status: z.enum(['ACTIVE', 'ARCHIVED']).optional(),
-  taxType: z.string().optional(),
-  enablePaymentsToAccount: z.boolean().optional(),
-  showInExpenseClaims: z.boolean().optional(),
-  addToWatchlist: z.boolean().optional(),
-})
+const accountCode = z.string().min(1, 'Code is required').max(10, 'Code must be 10 characters or fewer')
+const accountName = z.string().min(1, 'Name is required').max(150, 'Name must be 150 characters or fewer')
+const accountDescription = z.string().max(4000, 'Description must be 4000 characters or fewer')
+
+const BANK_ONLY_FIELDS = ['bankAccountNumber', 'bankAccountType', 'currencyCode'] as const
+
+export const accountCreateSchema = z
+  .object({
+    name: accountName,
+    code: accountCode.optional(),
+    type: z.enum([...accountTypes], {message: `Type must be one of: ${accountTypes.join(', ')}`}),
+    description: accountDescription.optional(),
+    taxType: z.string().optional(),
+    bankAccountNumber: z.string().min(1).optional(),
+    bankAccountType: z
+      .enum([...BANK_ACCOUNT_TYPES], {message: `Bank account type must be one of: ${BANK_ACCOUNT_TYPES.join(', ')}`})
+      .optional(),
+    currencyCode: z.string().length(3, 'Currency code must be a 3-letter code, e.g. NZD').optional(),
+    enablePaymentsToAccount: z.boolean().optional(),
+    showInExpenseClaims: z.boolean().optional(),
+    addToWatchlist: z.boolean().optional(),
+  })
+  .superRefine((account, ctx) => {
+    if (account.type === 'BANK') {
+      if (!account.bankAccountNumber) {
+        ctx.addIssue({code: 'custom', path: ['bankAccountNumber'], message: 'Bank account number is required for BANK accounts'})
+      }
+      return
+    }
+    if (!account.code) {
+      ctx.addIssue({code: 'custom', path: ['code'], message: 'Code is required'})
+    }
+    for (const field of BANK_ONLY_FIELDS) {
+      if (account[field] !== undefined) {
+        ctx.addIssue({code: 'custom', path: [field], message: 'Only valid for BANK accounts'})
+      }
+    }
+  })
+
+export const accountUpdateSchema = z
+  .object({
+    accountId: z.string().min(1, 'Account ID is required'),
+    name: accountName.optional(),
+    code: accountCode.optional(),
+    type: z.enum([...accountTypes], {message: `Type must be one of: ${accountTypes.join(', ')}`}).optional(),
+    description: accountDescription.optional(),
+    status: z.enum([...ACCOUNT_STATUSES], {message: 'Status must be ACTIVE or ARCHIVED'}).optional(),
+    taxType: z.string().optional(),
+    bankAccountNumber: z.string().min(1).optional(),
+    currencyCode: z.string().length(3, 'Currency code must be a 3-letter code, e.g. NZD').optional(),
+    enablePaymentsToAccount: z.boolean().optional(),
+    showInExpenseClaims: z.boolean().optional(),
+    addToWatchlist: z.boolean().optional(),
+  })
+  .superRefine((account, ctx) => {
+    const {accountId: _accountId, status, ...otherFields} = account
+    const hasOtherFields = Object.values(otherFields).some(value => value !== undefined)
+    if (status === 'ARCHIVED' && hasOtherFields) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['status'],
+        message: 'An account cannot be archived in the same update as other changes — archive it separately',
+      })
+    }
+  })
 
 export const trackingCategoryCreateSchema = z.object({
   name: z.string().min(1, 'Name is required'),

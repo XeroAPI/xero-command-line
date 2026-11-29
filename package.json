@@ -56,7 +56,7 @@
         "description": "Manage Xero contact groups"
       },
       "accounts": {
-        "description": "List Xero accounts"
+        "description": "Manage Xero accounts"
       },
       "invoices": {
         "description": "Manage Xero invoices"
