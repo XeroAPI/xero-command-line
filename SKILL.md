@@ -120,10 +120,12 @@ xero login --scope "accounting.contacts.read accounting.invoices.read"
 
 # Log out
 xero logout
+xero logout -p my-profile
 
 # Manage profiles (each profile maps to a Xero OAuth app / organisation)
 xero profile add <name>                    # prompts for Client ID
 xero profile add <name> --client-id <id>   # inline
+xero profile add <name> --force            # replace an existing profile's Client ID
 xero profile list
 xero profile set-default <name>
 xero profile remove <name>
@@ -160,6 +162,7 @@ xero contacts list --search "Acme" --page 2
 xero contacts create --name "Acme Corp" --email acme@example.com --phone "+1234567890"
 xero contacts create --file contact.json
 xero contacts update --contact-id <ID> --name "Acme Corporation" --email new@acme.com
+xero contacts update --contact-id <ID> --first-name Jane --last-name Doe --phone "+1234567890"
 xero contacts update --file contact-update.json
 ```
 
@@ -198,7 +201,7 @@ xero accounts update --file account-update.json              # file must contain
 xero invoices list
 xero invoices list --contact-id <ID>
 xero invoices list --invoice-number INV-0001
-xero invoices list --page 2
+xero invoices list --page 2 --page-size 50
 xero invoices pdf --invoice-id <ID> --output invoice.pdf
 xero invoices online-url --invoice-id <ID>
 
@@ -206,12 +209,15 @@ xero invoices online-url --invoice-id <ID>
 xero invoices create --contact-id <ID> --type ACCREC \
   --description "Consulting" --quantity 10 --unit-amount 150 \
   --account-code 200 --tax-type OUTPUT2
+# Optional on create: --item-code <CODE> (see `xero items list`), --date YYYY-MM-DD, --reference "PO-1234"
 
 # Multiple line items via JSON file
 xero invoices create --file invoice.json
 
 # Update a draft invoice
 xero invoices update --invoice-id <ID> --reference "Updated ref"
+xero invoices update --invoice-id <ID> --date 2025-06-15 --due-date 2025-07-15
+xero invoices update --invoice-id <ID> --contact-id <CONTACT_ID>
 xero invoices update --file invoice-update.json
 ```
 
@@ -244,12 +250,17 @@ Example invoice.json:
 xero quotes list
 xero quotes list --contact-id <ID>
 xero quotes list --quote-number QU-0001
+xero quotes list --page 2
 
 xero quotes create --contact-id <ID> --title "Project Quote" \
   --date 2025-12-30 --description "Web design" --quantity 1 --unit-amount 5000 \
   --account-code 200 --tax-type OUTPUT2
+# Optional on create: --summary "Website redesign", --terms "50% deposit", --reference "Q-REF-1"
 xero quotes create --file quote.json
 
+xero quotes update --quote-id <ID> --contact-id <CONTACT_ID> --date 2025-12-30 \
+  --expiry-date 2026-01-30 --title "Project Quote v2" --summary "Revised scope" \
+  --terms "Net 30" --reference "Q-REF-2"
 xero quotes update --file quote-update.json
 ```
 
@@ -260,12 +271,15 @@ xero quotes update --file quote-update.json
 ```bash
 xero credit-notes list
 xero credit-notes list --contact-id <ID> --page 2
+xero credit-notes list --credit-note-number CN-0001
 
 xero credit-notes create --contact-id <ID> \
   --description "Refund" --quantity 1 --unit-amount 100 \
-  --account-code 200 --tax-type OUTPUT2
+  --account-code 200 --tax-type OUTPUT2 --reference "Refund for INV-0001"
 xero credit-notes create --file credit-note.json
 
+xero credit-notes update --credit-note-id <ID> --reference "Updated ref" --date 2025-06-15
+xero credit-notes update --credit-note-id <ID> --contact-id <CONTACT_ID>
 xero credit-notes update --file credit-note-update.json
 ```
 
@@ -277,6 +291,7 @@ Manual journals require at least two journal lines (debit + credit). Always use 
 xero manual-journals list
 xero manual-journals list --manual-journal-id <ID>
 xero manual-journals list --modified-after 2025-01-01
+xero manual-journals list --page 2
 
 xero manual-journals create --file journal.json
 xero manual-journals update --file journal-update.json
@@ -286,7 +301,7 @@ Example journal.json:
 ```json
 {
   "narration": "Reclassify office supplies",
-  "manualJournalLines": [
+  "journalLines": [
     { "accountCode": "200", "lineAmount": 100, "description": "Debit" },
     { "accountCode": "400", "lineAmount": -100, "description": "Credit" }
   ]
@@ -298,12 +313,17 @@ Example journal.json:
 ```bash
 xero bank-transactions list
 xero bank-transactions list --bank-account-id <ID>
+xero bank-transactions list --bank-transaction-id <ID>
+xero bank-transactions list --page 2
 
 xero bank-transactions create --type SPEND --bank-account-id <BANK_ID> \
   --contact-id <CONTACT_ID> --description "Office supplies" \
-  --quantity 1 --unit-amount 50 --account-code 429 --tax-type INPUT2
+  --quantity 1 --unit-amount 50 --account-code 429 --tax-type INPUT2 \
+  --date 2025-06-15 --reference "Stationery"
 xero bank-transactions create --file bank-transaction.json
 
+xero bank-transactions update --bank-transaction-id <ID> --reference "Updated ref" --date 2025-06-16
+xero bank-transactions update --bank-transaction-id <ID> --type RECEIVE --contact-id <CONTACT_ID>
 xero bank-transactions update --file bank-transaction-update.json
 ```
 
@@ -355,8 +375,11 @@ xero payments list
 xero payments list --invoice-id <ID>
 xero payments list --invoice-number INV-0001
 xero payments list --reference "Payment ref"
+xero payments list --payment-id <ID>
+xero payments list --page 2
 
 xero payments create --invoice-id <ID> --account-id <ACCOUNT_ID> --amount 500
+xero payments create --invoice-id <ID> --account-id <ACCOUNT_ID> --amount 500 --date 2025-06-15 --reference "Deposit"
 xero payments create --file payment.json
 ```
 
@@ -366,10 +389,11 @@ xero payments create --file payment.json
 xero items list
 xero items list --page 2
 
-xero items create --code WIDGET --name "Widget" --sale-price 29.99
+xero items create --code WIDGET --name "Widget" --description "Standard widget" --sale-price 29.99 --purchase-price 12.50
 xero items create --file item.json
 
 xero items update --item-id <ID> --code WIDGET --name "Updated Widget"
+xero items update --item-id <ID> --code WIDGET --name "Widget" --description "Standard widget" --sale-price 34.99 --purchase-price 14
 xero items update --file item-update.json
 ```
 
@@ -455,23 +479,30 @@ xero org details --json
 # Trial balance
 xero reports trial-balance
 xero reports trial-balance --date 2025-12-31
+xero reports trial-balance --payments-only          # cash basis
 
 # Profit and loss
 xero reports profit-and-loss
 xero reports profit-and-loss --from 2025-01-01 --to 2025-12-31
 xero reports profit-and-loss --timeframe QUARTER --periods 4
+xero reports profit-and-loss --payments-only        # cash basis
+xero reports profit-and-loss --standard-layout      # ignore custom report layouts
 
 # Balance sheet
 xero reports balance-sheet
 xero reports balance-sheet --date 2025-12-31
 xero reports balance-sheet --timeframe MONTH --periods 12
+xero reports balance-sheet --payments-only --standard-layout
+xero reports balance-sheet --tracking-option-id-1 <OPTION_ID> --tracking-option-id-2 <OPTION_ID>
 
 # Aged receivables (requires contact ID)
 xero reports aged-receivables --contact-id <ID>
 xero reports aged-receivables --contact-id <ID> --report-date 2025-12-31
+xero reports aged-receivables --contact-id <ID> --from-date 2025-01-01 --to-date 2025-12-31
 
 # Aged payables (requires contact ID)
 xero reports aged-payables --contact-id <ID>
+xero reports aged-payables --contact-id <ID> --report-date 2025-12-31
 xero reports aged-payables --contact-id <ID> --from-date 2025-01-01 --to-date 2025-12-31
 ```
 
