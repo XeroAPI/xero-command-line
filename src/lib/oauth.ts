@@ -27,6 +27,8 @@ const SCOPES = [
   // Other
   'accounting.budgets.read',
   'accounting.attachments',
+  // Fixed assets
+  'assets',
 ].join(' ')
 
 interface TokenSet {

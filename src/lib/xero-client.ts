@@ -145,7 +145,22 @@ export function sanitizeApiError(error: Error, hint?: ParsedXeroError): Error {
         }
       }
 
-      const topMessage = body.Message ?? body.message
+      // Assets API validation shape: field/resource errors with a localisedMessage.
+      const assetMessages = [
+        ...((body.fieldValidationErrors as Array<Record<string, unknown>> | undefined) ?? []),
+        ...((body.resourceValidationErrors as Array<Record<string, unknown>> | undefined) ?? []),
+      ]
+        .map(ve => {
+          const text = ve.localisedMessage ?? ve.detail
+          if (typeof text !== 'string' || !text) return undefined
+          return typeof ve.fieldName === 'string' && ve.fieldName ? `${ve.fieldName}: ${text}` : text
+        })
+        .filter((m): m is string => Boolean(m))
+      if (assetMessages.length) {
+        return new Error(`Xero API error${statusSuffix}: ${assetMessages.join('; ')}`)
+      }
+
+      const topMessage = body.Message ?? body.message ?? body.detail ?? body.Detail ?? body.title ?? body.Title
       if (typeof topMessage === 'string' && topMessage) {
         return new Error(`Xero API error${statusSuffix}: ${topMessage}`)
       }

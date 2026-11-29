@@ -112,7 +112,7 @@ xero login
 By default, `xero login` requests a broad set of scopes suitable for full read/write CLI usage. To request a narrower scope set — for example a read-only integration — pass `--scope` with a space-separated list of API scopes:
 
 ```bash
-xero login --scope "accounting.contacts.read accounting.settings.read accounting.invoices.read accounting.payments.read accounting.banktransactions.read accounting.manualjournals.read accounting.reports.balancesheet.read accounting.reports.profitandloss.read accounting.reports.trialbalance.read accounting.reports.aged.read accounting.budgets.read accounting.attachments.read"
+xero login --scope "accounting.contacts.read accounting.settings.read accounting.invoices.read accounting.payments.read accounting.banktransactions.read accounting.manualjournals.read accounting.reports.balancesheet.read accounting.reports.profitandloss.read accounting.reports.trialbalance.read accounting.reports.aged.read accounting.budgets.read accounting.attachments.read assets.read"
 ```
 
 Or set the `XERO_SCOPES` environment variable (same space-separated format):
@@ -148,6 +148,7 @@ Most commands that reference contacts, invoices, or accounts require a Xero GUID
 xero contacts list --search "Acme"   # find a contact ID
 xero accounts list                    # find account codes
 xero invoices list                    # find invoice IDs
+xero assets types list                # find asset type IDs
 ```
 
 ## Commands
@@ -384,6 +385,82 @@ xero items create --file item.json
 xero items update --item-id 00000000-0000-0000-0000-000000000001 --code WIDGET --name "Updated Widget"
 xero items update --file item-update.json
 ```
+
+### Fixed Assets
+
+Uses the [Xero Assets API](https://developer.xero.com/documentation/api/assets/overview). Requires the `assets` scope (or `assets.read` for the read-only commands) — if you logged in before this was added, assets commands fail with a 401 until you run `xero login` again.
+
+```bash
+# List assets (one status at a time; defaults to REGISTERED)
+xero assets list
+xero assets list --status DRAFT
+xero assets list --status DISPOSED --order-by DisposalDate --sort-direction desc
+xero assets list --filter-by "laptop" --page 2 --page-size 50
+
+# Show a single asset, including depreciation settings
+xero assets get --asset-id 00000000-0000-0000-0000-000000000001
+
+# Create a draft asset
+xero assets create --name "MacBook Pro" --asset-number FA-0041
+xero assets create --name "Delivery Van" --asset-number FA-0042 \
+  --asset-type-id 00000000-0000-0000-0000-000000000001 \
+  --purchase-date 2026-01-15 --purchase-price 42000 \
+  --depreciation-method StraightLine --averaging-method ActualDays \
+  --effective-life-years 5 --depreciation-calculation-method Life \
+  --depreciation-start-date 2026-02-01
+xero assets create --file asset.json
+
+# Update an asset (only the fields you pass are changed)
+xero assets update --asset-id 00000000-0000-0000-0000-000000000001 --name "Delivery Van (2026)"
+xero assets update --asset-id 00000000-0000-0000-0000-000000000001 --purchase-price 41500 --depreciation-rate 20
+xero assets update --file asset-update.json
+
+# List, create and update asset types
+xero assets types list
+xero assets types create --name "Computer Equipment" \
+  --fixed-asset-account-id 00000000-0000-0000-0000-000000000001 \
+  --depreciation-expense-account-id 00000000-0000-0000-0000-000000000002 \
+  --accumulated-depreciation-account-id 00000000-0000-0000-0000-000000000003 \
+  --depreciation-method StraightLine --averaging-method ActualDays \
+  --depreciation-rate 25 --depreciation-calculation-method Rate
+xero assets types create --file asset-type.json
+xero assets types update --asset-type-id 00000000-0000-0000-0000-000000000001 --depreciation-rate 40
+xero assets types update --file asset-type-update.json
+
+# Show fixed asset settings (number prefix, next number, start date, disposal accounts)
+xero assets settings
+```
+
+Example `asset.json`:
+
+```json
+{
+  "assetName": "Delivery Van",
+  "assetNumber": "FA-0042",
+  "assetTypeId": "00000000-0000-0000-0000-000000000001",
+  "description": "Long wheelbase delivery van",
+  "purchaseDate": "2026-01-15",
+  "purchasePrice": 42000,
+  "serialNumber": "VIN123456",
+  "bookDepreciationSetting": {
+    "effectiveFromDate": "2026-02-01",
+    "depreciationMethod": "StraightLine",
+    "averagingMethod": "ActualDays",
+    "effectiveLifeYears": 5,
+    "depreciationCalculationMethod": "Life",
+    "residualValue": 2000
+  }
+}
+```
+
+- Assets are always created as drafts. Draft and registered assets can both be updated, but the API does not allow changing an asset's status, so register or dispose assets in Xero. An asset number is required and must be unique; `xero assets settings` shows the next available one.
+- **Updating with flags** fetches the current record and changes only the fields you pass. **Updating with `--file`** sends the file as the complete record (it must include `assetId` / `assetTypeId`): Xero clears any field the file leaves out, so include every field you want to keep.
+- Depreciation methods: `NoDepreciation`, `StraightLine`, `DiminishingValue100`, `DiminishingValue150`, `DiminishingValue200`, `FullDepreciation`. Averaging methods: `FullMonth`, `ActualDays`. Calculation methods: `Rate`, `Life`, `None`.
+- Set either a depreciation rate or an effective life, not both. Rates are percentages (`25` = 25%).
+- Which averaging methods Xero accepts depends on the organisation — the NZ demo company, for example, rejects `ActualDays`.
+- The account ID flags take account GUIDs (the `ID` column of `xero accounts list`), not account codes.
+- `--page-size` is capped at 200 by Xero. `--idempotency-key` is available on the create and update commands to make retries safe.
+- The Assets API has no delete endpoints and settings are read-only.
 
 ### Currencies
 
