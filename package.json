@@ -79,6 +79,12 @@
       "items": {
         "description": "Manage Xero items"
       },
+      "assets": {
+        "description": "Manage fixed assets"
+      },
+      "assets:types": {
+        "description": "Manage fixed asset types"
+      },
       "currencies": {
         "description": "List currencies"
       },

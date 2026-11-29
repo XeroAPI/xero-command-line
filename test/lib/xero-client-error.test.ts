@@ -139,6 +139,54 @@ describe('sanitizeApiError', () => {
     expect(result.message).toBe('Xero API error (418)')
     leakAssertions(result.message)
   })
+
+  it('extracts Assets API field validation messages and strips bearer token', () => {
+    const body = {
+      resourceValidationErrors: [],
+      fieldValidationErrors: [
+        {
+          fieldName: 'BookDepreciationSetting.DepreciationRate',
+          valueProvided: '',
+          localisedMessage: "Can't have both Depreciation Rate and Effective Life",
+          type: 'http://common.service.xero.com/errors/validation/field',
+          title: 'Validation Error',
+          detail: "Can't have both Depreciation Rate and Effective Life",
+        },
+      ],
+      type: 'http://common.service.xero.com/errors/validation',
+      title: 'The resource update failed validation.',
+      detail: 'Validation Errors',
+    }
+    const apiError = {
+      response: {
+        statusCode: 400,
+        body,
+        request: {headers: {authorization: `Bearer ${BEARER}`}},
+      },
+      body,
+    }
+
+    const result = sanitizeApiError(new Error(JSON.stringify(apiError)))
+
+    expect(result.message).toBe(
+      "Xero API error (400): BookDepreciationSetting.DepreciationRate: Can't have both Depreciation Rate and Effective Life",
+    )
+    leakAssertions(result.message)
+  })
+
+  it('reports the reason Xero gives for a missing scope', () => {
+    const body = {Type: null, Title: 'Unauthorized', Status: 401, Detail: 'AuthorizationUnsuccessful'}
+    const result = sanitizeApiError(new Error(JSON.stringify({response: {statusCode: 401, body}, body})))
+
+    expect(result.message).toBe('Xero API error (401): AuthorizationUnsuccessful')
+  })
+
+  it('falls back to the Assets API detail when there are no field errors', () => {
+    const body = {resourceValidationErrors: [], fieldValidationErrors: [], detail: 'Asset type already exists'}
+    const result = sanitizeApiError(new Error(JSON.stringify({response: {statusCode: 409, body}, body})))
+
+    expect(result.message).toBe('Xero API error (409): Asset type already exists')
+  })
 })
 
 describe('parseXeroError', () => {

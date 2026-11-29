@@ -304,3 +304,127 @@ export function formatZodError(error: z.ZodError): string {
     .map(issue => `  ${issue.path.join('.')}: ${issue.message}`)
     .join('\n')
 }
+
+// Assets API (fixed assets)
+export const ASSET_STATUSES = ['Draft', 'Registered', 'Disposed'] as const
+export const ASSET_STATUS_QUERY_VALUES = ['DRAFT', 'REGISTERED', 'DISPOSED'] as const
+export const ASSET_ORDER_BY_VALUES = [
+  'AssetType',
+  'AssetName',
+  'AssetNumber',
+  'PurchaseDate',
+  'PurchasePrice',
+  'DisposalDate',
+  'DisposalPrice',
+] as const
+export const DEPRECIATION_METHODS = [
+  'NoDepreciation',
+  'StraightLine',
+  'DiminishingValue100',
+  'DiminishingValue150',
+  'DiminishingValue200',
+  'FullDepreciation',
+] as const
+export const AVERAGING_METHODS = ['FullMonth', 'ActualDays'] as const
+export const DEPRECIATION_CALCULATION_METHODS = ['Rate', 'Life', 'None'] as const
+
+const assetDateSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}(\.\d+)?)?$/, 'Date must be YYYY-MM-DD')
+
+const bookDepreciationSettingFields = z
+  .object({
+    effectiveFromDate: assetDateSchema.nullable().optional(),
+    depreciationMethod: z.enum(DEPRECIATION_METHODS).optional(),
+    averagingMethod: z.enum(AVERAGING_METHODS).optional(),
+    depreciationRate: z.number().nonnegative().nullable().optional(),
+    effectiveLifeYears: z.number().int().nonnegative().nullable().optional(),
+    depreciationCalculationMethod: z.enum(DEPRECIATION_CALCULATION_METHODS).optional(),
+    costLimit: z.number().nullable().optional(),
+    residualValue: z.number().nullable().optional(),
+  })
+  .passthrough()
+
+export const bookDepreciationSettingSchema = bookDepreciationSettingFields.refine(
+  s => s.depreciationRate == null || s.effectiveLifeYears == null,
+  {message: "Can't have both depreciationRate and effectiveLifeYears"},
+)
+
+export const bookDepreciationDetailSchema = z
+  .object({
+    depreciationStartDate: assetDateSchema.optional(),
+    costLimit: z.number().nullable().optional(),
+    residualValue: z.number().nullable().optional(),
+    priorAccumDepreciationAmount: z.number().optional(),
+    currentAccumDepreciationAmount: z.number().optional(),
+    currentCapitalGain: z.number().optional(),
+    currentGainLoss: z.number().optional(),
+    businessUseCapitalGain: z.number().optional(),
+    businessUseCurrentGainLoss: z.number().optional(),
+    privateUseCapitalGain: z.number().optional(),
+    privateUseCurrentGainLoss: z.number().optional(),
+    initialDeductionPercentage: z.number().nullable().optional(),
+  })
+  .passthrough()
+
+const assetFields = {
+  assetName: z.string().min(1, 'Asset name is required'),
+  assetTypeId: z.string().nullable().optional(),
+  assetNumber: z.string().optional(),
+  description: z.string().nullable().optional(),
+  purchaseDate: assetDateSchema.nullable().optional(),
+  purchasePrice: z.number().nullable().optional(),
+  disposalDate: assetDateSchema.nullable().optional(),
+  disposalPrice: z.number().nullable().optional(),
+  assetStatus: z.enum(ASSET_STATUSES).optional(),
+  warrantyExpiryDate: assetDateSchema.nullable().optional(),
+  serialNumber: z.string().nullable().optional(),
+  bookDepreciationSetting: bookDepreciationSettingSchema.optional(),
+  bookDepreciationDetail: bookDepreciationDetailSchema.optional(),
+}
+
+export const assetCreateSchema = z
+  .object({
+    ...assetFields,
+    assetId: z.undefined({invalid_type_error: 'Not allowed when creating — use "assets update" to change an existing asset'}),
+    assetNumber: z
+      .string({required_error: 'Asset number is required ("assets settings" shows the next available number)'})
+      .min(1, 'Asset number is required ("assets settings" shows the next available number)'),
+    assetStatus: z.literal('Draft', {errorMap: () => ({message: 'Assets can only be created with a status of Draft'})}).optional(),
+  })
+  .passthrough()
+
+// Updates are validated against a record read back from Xero, which can carry
+// both a rate and a life, so the either/or rule is only enforced on create.
+export const assetUpdateSchema = z
+  .object({
+    ...assetFields,
+    assetId: z.string().min(1, 'Asset ID is required'),
+    bookDepreciationSetting: bookDepreciationSettingFields.optional(),
+  })
+  .passthrough()
+
+const assetTypeFields = {
+  assetTypeName: z.string().min(1, 'Asset type name is required'),
+  fixedAssetAccountId: z.string().min(1, 'Fixed asset account ID is required'),
+  depreciationExpenseAccountId: z.string().min(1, 'Depreciation expense account ID is required'),
+  accumulatedDepreciationAccountId: z.string().min(1, 'Accumulated depreciation account ID is required'),
+  bookDepreciationSetting: bookDepreciationSettingSchema,
+}
+
+export const assetTypeCreateSchema = z
+  .object({
+    ...assetTypeFields,
+    assetTypeId: z.undefined({
+      invalid_type_error: 'Not allowed when creating — use "assets types update" to change an existing asset type',
+    }),
+  })
+  .passthrough()
+
+export const assetTypeUpdateSchema = z
+  .object({
+    ...assetTypeFields,
+    assetTypeId: z.string().min(1, 'Asset type ID is required'),
+    bookDepreciationSetting: bookDepreciationSettingFields,
+  })
+  .passthrough()
