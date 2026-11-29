@@ -1,6 +1,6 @@
 {
   "name": "@xeroapi/xero-command-line",
-  "version": "0.0.8",
+  "version": "0.0.9",
   "description": "CLI tool for Xero API access via PKCE OAuth",
   "license": "MIT",
   "author": "Regan Ashworth",
