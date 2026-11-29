@@ -203,9 +203,34 @@ xero contact-groups list --group-id 00000000-0000-0000-0000-000000000001
 ### Accounts
 
 ```bash
+# List the chart of accounts
 xero accounts list
 xero accounts list --json
+
+# Create an account
+xero accounts create --name "Travel Expenses" --code 420 --type EXPENSE
+xero accounts create --name "Travel Expenses" --code 420 --type EXPENSE --tax-type INPUT2 --description "Flights and accommodation" --show-in-expense-claims
+xero accounts create --file account.json
+
+# Create a bank or credit card account (a bank account number is required; a code is optional)
+xero accounts create --name "Cheque Account" --type BANK --bank-account-number 12-1234-1234567-00
+xero accounts create --name "Company Card" --type BANK --bank-account-number 4111 --bank-account-type CREDITCARD --currency-code NZD
+
+# Update an account (only the fields you pass are changed)
+xero accounts update --account-id 00000000-0000-0000-0000-000000000001 --name "Sales account" --tax-type OUTPUT2
+xero accounts update --file account-update.json
+
+# Archive an account
+xero accounts update --account-id 00000000-0000-0000-0000-000000000001 --status ARCHIVED
 ```
+
+- Account types: `BANK`, `CURRENT`, `CURRLIAB`, `DEPRECIATN`, `DIRECTCOSTS`, `EQUITY`, `EXPENSE`, `FIXED`, `INVENTORY`, `LIABILITY`, `NONCURRENT`, `OTHERINCOME`, `OVERHEADS`, `PREPAYMENT`, `REVENUE`, `SALES`, `TERMLIAB`, `PAYG`.
+- An account's type can be changed with `accounts update --type`, as long as its tax type is valid for the new type (pass `--tax-type` in the same command if not); an account cannot be changed to `BANK`.
+- Accounts are created and updated one at a time. Codes are at most 10 characters and names at most 150.
+- `--bank-account-number`, `--bank-account-type` (`BANK` or `CREDITCARD`) and `--currency-code` apply to `BANK` accounts only. For a `CREDITCARD` account the number must be the last 4 digits of the card. PayPal accounts cannot be created through the API, and the bank account type cannot be changed after creation. The currency must be one the organisation has enabled (`xero currencies list`); Xero does not apply a currency change to an existing account, and the CLI warns when that happens.
+- Archiving must be its own update: `--status ARCHIVED` cannot be combined with other changes.
+- Xero switches "show in expense claims" and "enable payments" off on any update that leaves them out, so `accounts update` reads the account first and re-sends their current values unless you pass the flags (bank accounts don't have these settings).
+- Other flags on create and update: `--enable-payments-to-account`, `--show-in-expense-claims`, `--add-to-watchlist` (each also accepts a `--no-` form).
 
 ### Invoices
 
