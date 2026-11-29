@@ -165,8 +165,23 @@ xero profile list
 # Set the default profile
 xero profile set-default acme-corp
 
+# Replace an existing profile's Client ID
+xero profile add acme-corp --force
+
 # Remove a profile
 xero profile remove acme-corp
+```
+
+### Login & Logout
+
+```bash
+xero login
+xero login --profile acme-corp
+xero login --scope "accounting.contacts.read accounting.invoices.read"   # see OAuth scopes above
+
+# Clear the cached tokens for a profile
+xero logout
+xero logout --profile acme-corp
 ```
 
 ### Organisation
@@ -190,6 +205,7 @@ xero contacts create --file contact.json
 
 # Update a contact
 xero contacts update --contact-id 00000000-0000-0000-0000-000000000001 --name "Acme Corporation" --email new@acme.com
+xero contacts update --contact-id 00000000-0000-0000-0000-000000000001 --first-name Jane --last-name Doe --phone "+1234567890"
 xero contacts update --file contact-update.json
 ```
 
@@ -240,6 +256,7 @@ xero invoices list
 xero invoices list --contact-id 00000000-0000-0000-0000-000000000001
 xero invoices list --invoice-number INV-0001
 xero invoices list --page 2 --csv
+xero invoices list --page-size 50
 
 # Download an invoice PDF to a file
 xero invoices pdf --invoice-id 00000000-0000-0000-0000-000000000001 --output invoice.pdf
@@ -256,12 +273,17 @@ xero invoices online-url --invoice-id 00000000-0000-0000-0000-000000000001 --jso
 xero invoices create --contact-id 00000000-0000-0000-0000-000000000001 --type ACCREC \
   --description "Consulting" --quantity 10 --unit-amount 150 \
   --account-code 200 --tax-type OUTPUT2
+xero invoices create --contact-id 00000000-0000-0000-0000-000000000001 --type ACCREC \
+  --item-code WIDGET --description "Widget" --quantity 2 --unit-amount 29.99 \
+  --account-code 200 --date 2025-06-15 --reference "PO-1234"
 
 # Create an invoice (JSON file for multiple line items)
 xero invoices create --file invoice.json
 
 # Update a draft invoice
 xero invoices update --invoice-id 00000000-0000-0000-0000-000000000001 --reference "Updated ref"
+xero invoices update --invoice-id 00000000-0000-0000-0000-000000000001 --date 2025-06-15 --due-date 2025-07-15
+xero invoices update --invoice-id 00000000-0000-0000-0000-000000000001 --contact-id 00000000-0000-0000-0000-000000000002
 xero invoices update --file invoice-update.json
 ```
 
@@ -306,16 +328,25 @@ xero invoices update --file invoice-update.json
 xero quotes list
 xero quotes list --contact-id 00000000-0000-0000-0000-000000000001
 xero quotes list --quote-number QU-0001
+xero quotes list --page 2
 
 # Create a quote
 xero quotes create --file quote.json
 xero quotes create --contact-id 00000000-0000-0000-0000-000000000001 --title "Project Quote" \
   --date 2025-12-30 --description "Web design" --quantity 1 --unit-amount 5000 \
   --account-code 200 --tax-type OUTPUT2
+xero quotes create --contact-id 00000000-0000-0000-0000-000000000001 --title "Project Quote" \
+  --summary "Website redesign" --terms "50% deposit on acceptance" --reference "Q-REF-1" \
+  --description "Web design" --quantity 1 --unit-amount 5000 --account-code 200
 
 # Update a draft quote
+xero quotes update --quote-id 00000000-0000-0000-0000-000000000001 --contact-id 00000000-0000-0000-0000-000000000002 \
+  --date 2025-12-30 --expiry-date 2026-01-30 --title "Project Quote v2" \
+  --summary "Revised scope" --terms "Net 30" --reference "Q-REF-2"
 xero quotes update --file quote-update.json
 ```
+
+Xero requires the contact and date on every quote update, so pass `--contact-id` and `--date` (or include them in the file) even when they are not changing.
 
 ### Credit Notes
 
@@ -323,14 +354,17 @@ xero quotes update --file quote-update.json
 # List credit notes
 xero credit-notes list
 xero credit-notes list --contact-id 00000000-0000-0000-0000-000000000001 --page 2
+xero credit-notes list --credit-note-number CN-0001
 
 # Create a credit note
 xero credit-notes create --file credit-note.json
 xero credit-notes create --contact-id 00000000-0000-0000-0000-000000000001 \
   --description "Refund" --quantity 1 --unit-amount 100 \
-  --account-code 200 --tax-type OUTPUT2
+  --account-code 200 --tax-type OUTPUT2 --reference "Refund for INV-0001"
 
 # Update a draft credit note
+xero credit-notes update --credit-note-id 00000000-0000-0000-0000-000000000001 --reference "Updated ref" --date 2025-06-15
+xero credit-notes update --credit-note-id 00000000-0000-0000-0000-000000000001 --contact-id 00000000-0000-0000-0000-000000000002
 xero credit-notes update --file credit-note-update.json
 ```
 
@@ -341,6 +375,7 @@ xero credit-notes update --file credit-note-update.json
 xero manual-journals list
 xero manual-journals list --manual-journal-id 00000000-0000-0000-0000-000000000001
 xero manual-journals list --modified-after 2025-01-01
+xero manual-journals list --page 2
 
 # Create a manual journal (requires JSON file — minimum 2 lines)
 xero manual-journals create --file journal.json
@@ -355,7 +390,7 @@ xero manual-journals update --file journal-update.json
 ```json
 {
   "narration": "Reclassify office supplies",
-  "manualJournalLines": [
+  "journalLines": [
     { "accountCode": "200", "lineAmount": 100, "description": "Debit" },
     { "accountCode": "400", "lineAmount": -100, "description": "Credit" }
   ]
@@ -370,16 +405,62 @@ xero manual-journals update --file journal-update.json
 # List bank transactions
 xero bank-transactions list
 xero bank-transactions list --bank-account-id 00000000-0000-0000-0000-000000000001
+xero bank-transactions list --bank-transaction-id 00000000-0000-0000-0000-000000000003
+xero bank-transactions list --page 2
 
 # Create a bank transaction
 xero bank-transactions create --file bank-transaction.json
 xero bank-transactions create --type SPEND --bank-account-id 00000000-0000-0000-0000-000000000001 \
   --contact-id 00000000-0000-0000-0000-000000000002 --description "Office supplies" \
-  --quantity 1 --unit-amount 50 --account-code 429 --tax-type INPUT2
+  --quantity 1 --unit-amount 50 --account-code 429 --tax-type INPUT2 \
+  --date 2025-06-15 --reference "Stationery"
 
 # Update a bank transaction
+xero bank-transactions update --bank-transaction-id 00000000-0000-0000-0000-000000000003 --reference "Updated ref" --date 2025-06-16
+xero bank-transactions update --bank-transaction-id 00000000-0000-0000-0000-000000000003 --type RECEIVE --contact-id 00000000-0000-0000-0000-000000000002
 xero bank-transactions update --file bank-transaction-update.json
 ```
+
+Transaction types: `RECEIVE` (money in) and `SPEND` (money out).
+
+### Attachments
+
+Files can be attached to invoices, credit notes, bank transactions, quotes, contacts, accounts and manual journals. Each supports `upload`, `list` and `download`; the Xero API cannot delete attachments.
+
+Supported file types: `.pdf`, `.png`, `.jpg`/`.jpeg`, `.gif`, `.webp`, `.xml`, `.csv`, `.txt`. Maximum 25MB per file, up to 10 attachments per resource.
+
+```bash
+# Upload
+xero invoices attachments upload --invoice-id <ID> --file receipt.pdf
+xero invoices attachments upload --invoice-id <ID> --file receipt.pdf --include-online
+xero credit-notes attachments upload --credit-note-id <ID> --file credit.pdf --include-online
+xero bank-transactions attachments upload --bank-transaction-id <ID> --file statement.pdf
+xero quotes attachments upload --quote-id <ID> --file scope.pdf
+xero contacts attachments upload --contact-id <ID> --file contract.pdf
+xero accounts attachments upload --account-id <ID> --file policy.pdf
+xero manual-journals attachments upload --manual-journal-id <ID> --file workings.csv
+
+# List (shows attachment ID, file name, MIME type, size and URL)
+xero invoices attachments list --invoice-id <ID>
+xero credit-notes attachments list --credit-note-id <ID>
+xero bank-transactions attachments list --bank-transaction-id <ID>
+xero quotes attachments list --quote-id <ID>
+xero contacts attachments list --contact-id <ID>
+xero accounts attachments list --account-id <ID>
+xero manual-journals attachments list --manual-journal-id <ID>
+
+# Download (--output takes a file path or a directory; defaults to the current directory)
+xero invoices attachments download --invoice-id <ID> --attachment-id <ATTACHMENT_ID>
+xero invoices attachments download --invoice-id <ID> --attachment-id <ATTACHMENT_ID> --output ./downloads/
+xero credit-notes attachments download --credit-note-id <ID> --attachment-id <ATTACHMENT_ID>
+xero bank-transactions attachments download --bank-transaction-id <ID> --attachment-id <ATTACHMENT_ID>
+xero quotes attachments download --quote-id <ID> --attachment-id <ATTACHMENT_ID>
+xero contacts attachments download --contact-id <ID> --attachment-id <ATTACHMENT_ID>
+xero accounts attachments download --account-id <ID> --attachment-id <ATTACHMENT_ID>
+xero manual-journals attachments download --manual-journal-id <ID> --attachment-id <ATTACHMENT_ID>
+```
+
+`--include-online` (invoices and credit notes only) makes the attachment visible to the customer in the online invoice or credit note view.
 
 ### Payments
 
@@ -389,9 +470,12 @@ xero payments list
 xero payments list --invoice-id 00000000-0000-0000-0000-000000000001
 xero payments list --invoice-number INV-0001
 xero payments list --reference "Payment ref"
+xero payments list --payment-id 00000000-0000-0000-0000-000000000004
+xero payments list --page 2
 
 # Create a payment
 xero payments create --invoice-id 00000000-0000-0000-0000-000000000001 --account-id 00000000-0000-0000-0000-000000000002 --amount 500
+xero payments create --invoice-id 00000000-0000-0000-0000-000000000001 --account-id 00000000-0000-0000-0000-000000000002 --amount 500 --date 2025-06-15 --reference "Deposit"
 xero payments create --file payment.json
 ```
 
@@ -404,10 +488,12 @@ xero items list --page 2
 
 # Create an item
 xero items create --code WIDGET --name "Widget" --sale-price 29.99
+xero items create --code WIDGET --name "Widget" --description "Standard widget" --sale-price 29.99 --purchase-price 12.50
 xero items create --file item.json
 
 # Update an item
 xero items update --item-id 00000000-0000-0000-0000-000000000001 --code WIDGET --name "Updated Widget"
+xero items update --item-id 00000000-0000-0000-0000-000000000001 --code WIDGET --name "Widget" --description "Standard widget" --sale-price 34.99 --purchase-price 14
 xero items update --file item-update.json
 ```
 
@@ -484,6 +570,7 @@ Example `asset.json`:
 - Set either a depreciation rate or an effective life, not both. Rates are percentages (`25` = 25%).
 - Which averaging methods Xero accepts depends on the organisation — the NZ demo company, for example, rejects `ActualDays`.
 - The account ID flags take account GUIDs (the `ID` column of `xero accounts list`), not account codes.
+- Other flags on `assets create` and `assets update`: `--description`, `--serial-number`, `--warranty-expiry-date`, `--cost-limit` and `--residual-value`. On update, `--asset-number`, `--asset-type-id`, `--purchase-date` and the depreciation flags work the same as on create.
 - `--page-size` is capped at 200 by Xero. `--idempotency-key` is available on the create and update commands to make retries safe.
 - The Assets API has no delete endpoints and settings are read-only.
 
@@ -528,23 +615,30 @@ xero tracking options update --category-id 00000000-0000-0000-0000-000000000001 
 # Trial balance
 xero reports trial-balance
 xero reports trial-balance --date 2025-12-31 --json
+xero reports trial-balance --payments-only          # cash basis
 
 # Profit and loss
 xero reports profit-and-loss
 xero reports profit-and-loss --from 2025-01-01 --to 2025-12-31
 xero reports profit-and-loss --timeframe QUARTER --periods 4
+xero reports profit-and-loss --payments-only        # cash basis
+xero reports profit-and-loss --standard-layout      # ignore custom report layouts
 
 # Balance sheet
 xero reports balance-sheet
 xero reports balance-sheet --date 2025-12-31
 xero reports balance-sheet --timeframe MONTH --periods 12
+xero reports balance-sheet --payments-only --standard-layout
+xero reports balance-sheet --tracking-option-id-1 00000000-0000-0000-0000-000000000005 --tracking-option-id-2 00000000-0000-0000-0000-000000000006
 
 # Aged receivables (requires contact ID)
 xero reports aged-receivables --contact-id 00000000-0000-0000-0000-000000000001
 xero reports aged-receivables --contact-id 00000000-0000-0000-0000-000000000001 --report-date 2025-12-31
+xero reports aged-receivables --contact-id 00000000-0000-0000-0000-000000000001 --from-date 2025-01-01 --to-date 2025-12-31
 
 # Aged payables (requires contact ID)
 xero reports aged-payables --contact-id 00000000-0000-0000-0000-000000000001
+xero reports aged-payables --contact-id 00000000-0000-0000-0000-000000000001 --report-date 2025-12-31
 xero reports aged-payables --contact-id 00000000-0000-0000-0000-000000000001 --from-date 2025-01-01 --to-date 2025-12-31
 ```
 
