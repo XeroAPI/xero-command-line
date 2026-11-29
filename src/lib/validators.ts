@@ -349,8 +349,14 @@ export const trackingOptionsFileUpdateSchema = z.object({
 
 export function formatZodError(error: z.ZodError): string {
   return error.issues
-    .map(issue => `  ${issue.path.join('.')}: ${issue.message}`)
+    .map(issue => `  ${issue.path.join('.')}: ${issueMessage(issue)}`)
     .join('\n')
+}
+
+/** A missing field reads as "Required" rather than zod's "Invalid input: expected string, received undefined". */
+function issueMessage(issue: z.ZodError['issues'][number]): string {
+  if (issue.code === 'invalid_type' && issue.message.endsWith('received undefined')) return 'Required'
+  return issue.message
 }
 
 // Assets API (fixed assets)
@@ -434,11 +440,13 @@ const assetFields = {
 export const assetCreateSchema = z
   .object({
     ...assetFields,
-    assetId: z.undefined({invalid_type_error: 'Not allowed when creating — use "assets update" to change an existing asset'}),
+    assetId: z
+      .undefined({error: 'Not allowed when creating — use "assets update" to change an existing asset'})
+      .optional(),
     assetNumber: z
-      .string({required_error: 'Asset number is required ("assets settings" shows the next available number)'})
+      .string({error: 'Asset number is required ("assets settings" shows the next available number)'})
       .min(1, 'Asset number is required ("assets settings" shows the next available number)'),
-    assetStatus: z.literal('Draft', {errorMap: () => ({message: 'Assets can only be created with a status of Draft'})}).optional(),
+    assetStatus: z.literal('Draft', {error: 'Assets can only be created with a status of Draft'}).optional(),
   })
   .passthrough()
 
@@ -463,9 +471,9 @@ const assetTypeFields = {
 export const assetTypeCreateSchema = z
   .object({
     ...assetTypeFields,
-    assetTypeId: z.undefined({
-      invalid_type_error: 'Not allowed when creating — use "assets types update" to change an existing asset type',
-    }),
+    assetTypeId: z
+      .undefined({error: 'Not allowed when creating — use "assets types update" to change an existing asset type'})
+      .optional(),
   })
   .passthrough()
 

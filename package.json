@@ -142,7 +142,7 @@
     "cli-table3": "^0.6",
     "open": "^11.0.0",
     "xero-node": "^20",
-    "zod": "^3"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@oclif/test": "^4",
@@ -150,7 +150,7 @@
     "oclif": "^4",
     "ts-node": "^10",
     "typescript": "^5",
-    "vitest": "^2"
+    "vitest": "^4.1.12"
   },
   "engines": {
     "node": ">=18.0.0"
